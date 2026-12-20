@@ -526,3 +526,187 @@
     max-width: none;
   }
 }
+
+/* ==========================================================================
+   VidyaAI Voice Output Toolbar (ElevenLabs EN & MR)
+   ========================================================================== */
+
+.vm-voice-error-toast {
+  background: #fef2f2;
+  color: #991b1b;
+  border-bottom: 1px solid #fecaca;
+  padding: 8px 14px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  animation: vmFadeIn 0.2s ease-out;
+}
+
+.vm-voice-error-close {
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: #991b1b;
+  line-height: 1;
+}
+
+.vm-voice-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 12px;
+}
+
+.vm-voice-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #64748b;
+  font-weight: 500;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.vm-voice-icon {
+  width: 14px;
+  height: 14px;
+  stroke: #64748b;
+}
+
+.vm-voice-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vm-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  line-height: 1.2;
+}
+
+.vm-voice-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.vm-voice-btn .vm-btn-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.vm-voice-btn.playing {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+  animation: vmVoicePulse 1.8s infinite ease-in-out;
+}
+
+.vm-voice-btn.playing .vm-btn-icon {
+  color: #2563eb;
+}
+
+.vm-voice-btn.loading {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #64748b;
+  cursor: wait;
+}
+
+.vm-voice-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vm-voice-spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid #94a3b8;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: vmSpin 0.7s linear infinite;
+  display: inline-block;
+}
+
+@keyframes vmSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes vmVoicePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(59, 130, 246, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+  }
+}
+
+/* Marathi Text Accordion */
+.vm-marathi-preview-wrapper {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.vm-marathi-toggle-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  color: #0284c7;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.vm-marathi-toggle-btn:hover {
+  color: #0369a1;
+}
+
+.vm-toggle-arrow {
+  font-size: 10px;
+  margin-left: 6px;
+}
+
+.vm-marathi-text-content {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #1e293b;
+  line-height: 1.5;
+  animation: vmFadeIn 0.2s ease-out;
+}
+
+.vm-marathi-text-content p {
+  margin: 0;
+}
+

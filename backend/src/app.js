@@ -15,6 +15,7 @@ const collegeRoutes = require("./routes/collegeRoutes");
 const deadlineRoutes = require("./routes/deadlineRoutes");
 const reminderRoutes = require("./routes/reminderRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const voiceRoutes = require("./routes/voiceRoutes");
 const { notFound, errorHandler } = require("./middlewares/errorHandler");
 
 const app = express();
@@ -55,6 +56,7 @@ app.use("/api/v1/colleges", collegeRoutes);
 app.use("/api/v1/deadlines", deadlineRoutes);
 app.use("/api/v1/reminders", reminderRoutes);
 app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/voice", voiceRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

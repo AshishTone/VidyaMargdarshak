@@ -6,6 +6,11 @@ const API_BASE_URL =
   (import.meta.env && import.meta.env.VITE_VIDYAAI_API_URL) ||
   'http://127.0.0.1:8000';
 
+const BACKEND_API_URL =
+  (typeof window !== 'undefined' && window.VIDYAMARGDARSHAK_BACKEND_URL) ||
+  (import.meta.env && import.meta.env.VITE_API_URL) ||
+  'http://localhost:5000/api/v1';
+
 function escapeHtml(text) {
   const map = {
     '&': '&amp;',
@@ -144,9 +149,143 @@ export default function VidyaAIChatWidget() {
   const [isLoading, setIsLoading] = useState(false);
   const [activeSourcesIndex, setActiveSourcesIndex] = useState(null);
 
+  // Voice output states (EN & MR)
+  const [playingVoice, setPlayingVoice] = useState(null); // { msgId, lang }
+  const [loadingVoice, setLoadingVoice] = useState(null); // { msgId, lang }
+  const [marathiTranslations, setMarathiTranslations] = useState({}); // { [msgId]: translatedText }
+  const [showMarathiText, setShowMarathiText] = useState({}); // { [msgId]: boolean }
+  const [voiceError, setVoiceError] = useState(null);
+
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const chatWindowRef = useRef(null);
+  const audioRef = useRef(null);
+  const audioCacheRef = useRef(new Map());
+
+  // Cleanup audio playback when widget unmounts
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleCloseChat = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPlayingVoice(null);
+    setIsOpen(false);
+  };
+
+  const playAudioSource = (audioSource, msgId, lang) => {
+    try {
+      const audio = new Audio(audioSource);
+      audioRef.current = audio;
+
+      audio.onplay = () => {
+        setPlayingVoice({ msgId, lang });
+      };
+
+      audio.onended = () => {
+        setPlayingVoice(null);
+        audioRef.current = null;
+      };
+
+      audio.onerror = (e) => {
+        console.error('Audio playback error', e);
+        setPlayingVoice(null);
+        audioRef.current = null;
+        setVoiceError('Audio playback failed in browser');
+        setTimeout(() => setVoiceError(null), 4000);
+      };
+
+      audio.play().catch((err) => {
+        console.error('Audio play error:', err);
+        setPlayingVoice(null);
+        audioRef.current = null;
+      });
+    } catch (err) {
+      console.error('Failed to create Audio instance:', err);
+      setPlayingVoice(null);
+    }
+  };
+
+  const handleVoicePlay = async (msgId, text, lang) => {
+    // If the clicked language is currently playing for this message, toggle pause/stop
+    if (playingVoice && playingVoice.msgId === msgId && playingVoice.lang === lang) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      setPlayingVoice(null);
+      return;
+    }
+
+    // Stop whatever audio was playing before starting new one
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPlayingVoice(null);
+    setVoiceError(null);
+
+    const cacheKey = `${msgId}_${lang}`;
+
+    // If already generated and cached on frontend, play immediately (0 ElevenLabs credits!)
+    if (audioCacheRef.current.has(cacheKey)) {
+      const cached = audioCacheRef.current.get(cacheKey);
+      playAudioSource(cached, msgId, lang);
+      return;
+    }
+
+    setLoadingVoice({ msgId, lang });
+
+    try {
+      const res = await fetch(`${BACKEND_API_URL}/voice/tts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          language: lang
+        })
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || `Voice synthesis failed (${res.status})`);
+      }
+
+      const resData = await res.json();
+      const audioUrl = resData?.data?.audio;
+
+      if (!audioUrl) {
+        throw new Error('No audio returned by server');
+      }
+
+      // If Marathi translation was returned, store it for reading along
+      if (lang === 'mr' && resData?.data?.translatedText) {
+        setMarathiTranslations((prev) => ({
+          ...prev,
+          [msgId]: resData.data.translatedText
+        }));
+      }
+
+      // Cache audio for replay without using ElevenLabs credits
+      audioCacheRef.current.set(cacheKey, audioUrl);
+
+      playAudioSource(audioUrl, msgId, lang);
+    } catch (err) {
+      console.error('TTS error:', err);
+      setVoiceError(err.message);
+      setTimeout(() => setVoiceError(null), 5000);
+    } finally {
+      setLoadingVoice(null);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -222,6 +361,7 @@ export default function VidyaAIChatWidget() {
         id: (Date.now() + 1).toString(),
         role: 'bot',
         text: `Sorry, I could not connect to the VidyaAI backend (${err.message}). Make sure the API server is running on ${API_BASE_URL}.`,
+        isError: true,
         sources: []
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -279,7 +419,7 @@ export default function VidyaAIChatWidget() {
             id="vm-close-btn"
             className="vm-close-btn"
             title="Close Chat"
-            onClick={() => setIsOpen(false)}
+            onClick={handleCloseChat}
             type="button"
           >
             <svg style={{ width: '20px', height: '20px' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -287,6 +427,21 @@ export default function VidyaAIChatWidget() {
             </svg>
           </button>
         </div>
+
+        {/* Voice Error Notice */}
+        {voiceError && (
+          <div className="vm-voice-error-toast">
+            <span>⚠️ {voiceError}</span>
+            <button
+              type="button"
+              className="vm-voice-error-close"
+              onClick={() => setVoiceError(null)}
+              title="Dismiss"
+            >
+              &times;
+            </button>
+          </div>
+        )}
 
         {/* Chat messages area */}
         <div id="vm-messages" className="vm-chat-messages">
@@ -384,6 +539,109 @@ export default function VidyaAIChatWidget() {
                           })}
                         </div>
                       </div>
+                    </div>
+                  )}
+
+                  {/* Voice Output Toolbar for VidyaAI Bot Response (English & Marathi) */}
+                  {isBot && !msg.isWelcome && !msg.isError && (
+                    <div className="vm-voice-toolbar">
+                      <div className="vm-voice-label">
+                        <svg className="vm-voice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2"
+                            d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"
+                          />
+                        </svg>
+                        <span>Listen:</span>
+                      </div>
+
+                      <div className="vm-voice-actions">
+                        {/* English Voice Option */}
+                        <button
+                          type="button"
+                          className={`vm-voice-btn ${
+                            playingVoice?.msgId === msg.id && playingVoice?.lang === 'en'
+                              ? 'playing'
+                              : loadingVoice?.msgId === msg.id && loadingVoice?.lang === 'en'
+                              ? 'loading'
+                              : ''
+                          }`}
+                          onClick={() => handleVoicePlay(msg.id, msg.text, 'en')}
+                          disabled={Boolean(loadingVoice && !(loadingVoice.msgId === msg.id && loadingVoice.lang === 'en'))}
+                          title="Listen to response in English"
+                        >
+                          {loadingVoice?.msgId === msg.id && loadingVoice?.lang === 'en' ? (
+                            <span className="vm-voice-spinner" />
+                          ) : playingVoice?.msgId === msg.id && playingVoice?.lang === 'en' ? (
+                            <svg className="vm-btn-icon" viewBox="0 0 24 24" fill="currentColor">
+                              <rect x="6" y="4" width="4" height="16" rx="1" />
+                              <rect x="14" y="4" width="4" height="16" rx="1" />
+                            </svg>
+                          ) : (
+                            <svg className="vm-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                          )}
+                          <span>EN</span>
+                        </button>
+
+                        {/* Marathi Voice Option */}
+                        <button
+                          type="button"
+                          className={`vm-voice-btn ${
+                            playingVoice?.msgId === msg.id && playingVoice?.lang === 'mr'
+                              ? 'playing'
+                              : loadingVoice?.msgId === msg.id && loadingVoice?.lang === 'mr'
+                              ? 'loading'
+                              : ''
+                          }`}
+                          onClick={() => handleVoicePlay(msg.id, msg.text, 'mr')}
+                          disabled={Boolean(loadingVoice && !(loadingVoice.msgId === msg.id && loadingVoice.lang === 'mr'))}
+                          title="मराठीत ऐका (Listen to response in Marathi)"
+                        >
+                          {loadingVoice?.msgId === msg.id && loadingVoice?.lang === 'mr' ? (
+                            <span className="vm-voice-spinner" />
+                          ) : playingVoice?.msgId === msg.id && playingVoice?.lang === 'mr' ? (
+                            <svg className="vm-btn-icon" viewBox="0 0 24 24" fill="currentColor">
+                              <rect x="6" y="4" width="4" height="16" rx="1" />
+                              <rect x="14" y="4" width="4" height="16" rx="1" />
+                            </svg>
+                          ) : (
+                            <svg className="vm-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                          )}
+                          <span>MR (मराठी)</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Collapsible Marathi Translation Accordion */}
+                  {isBot && marathiTranslations[msg.id] && (
+                    <div className="vm-marathi-preview-wrapper">
+                      <button
+                        type="button"
+                        className="vm-marathi-toggle-btn"
+                        onClick={() =>
+                          setShowMarathiText((prev) => ({
+                            ...prev,
+                            [msg.id]: !prev[msg.id]
+                          }))
+                        }
+                      >
+                        <span>📜 {showMarathiText[msg.id] ? 'मराठी मजकूर लपवा' : 'मराठी मजकूर पहा (Marathi Text)'}</span>
+                        <span className="vm-toggle-arrow">{showMarathiText[msg.id] ? '▲' : '▼'}</span>
+                      </button>
+                      {showMarathiText[msg.id] && (
+                        <div className="vm-marathi-text-content">
+                          <p>{marathiTranslations[msg.id]}</p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
